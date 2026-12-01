@@ -49,9 +49,9 @@ async function reserve({requestId, email, phone}) {
         const index = prizes.findIndex(([, weight]) => (roll -= weight) < 0);
         const code = index === 5 ? null : 'BM-' + randomBytes(8).toString('hex').toUpperCase();
         const {rows:[row]} = await client.query(
-          `WITH current_time AS (SELECT clock_timestamp() AS now)
+          `WITH spin_clock AS (SELECT clock_timestamp() AS now)
            INSERT INTO wheel_spins (request_id,email,phone,prize_index,prize_name,reward_code,spun_at,eligible_at)
-           SELECT $1,$2,$3,$4,$5,$6,now,now + interval '720 hours' FROM current_time
+           SELECT $1,$2,$3,$4,$5,$6,now,now + interval '720 hours' FROM spin_clock
            RETURNING spun_at, eligible_at`,
           [requestId,email,phone,index,prizes[index][0],code]
         );
