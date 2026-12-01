@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quản trị vòng quay · Blue Moon</title>
+<style>
+body{margin:2rem auto;padding:0 1rem;max-width:72rem;color:#122542;font:1rem system-ui;background:#f5f8fc}
+header{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+h1{font-size:clamp(1.45rem,4vw,2rem);margin:0}
+button{font:inherit;padding:.6rem 1rem;border:0;border-radius:.5rem;background:#11477f;color:white;cursor:pointer}
+.scroll{overflow:auto;background:white;border:1px solid #d8e4f2;border-radius:.65rem}
+table{border-collapse:collapse;width:100%;text-align:left}
+td,th{padding:.75rem;border-bottom:1px solid #e5eefa;white-space:nowrap}th{background:#e9f1fa}
+</style>
+<header><h1>Lượt quay Blue Moon</h1><button id="refresh">Làm mới</button></header>
+<p id="status" role="status">Đang tải…</p>
+<div class="scroll"><table aria-label="100 lượt quay mới nhất"><thead><tr><th>Giờ Việt Nam</th><th>Gmail</th><th>Số điện thoại</th><th>Kết quả</th><th>Mã nhận quà</th></tr></thead><tbody></tbody></table></div>
+<script>
+const status = document.querySelector('#status');
+const refresh = document.querySelector('#refresh');
+const tbody = document.querySelector('tbody');
+const format = new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'medium',timeZone:'Asia/Ho_Chi_Minh'});
+async function load() {
+  refresh.disabled = true;
+  status.textContent = 'Đang tải…';
+  try {
+    const response = await fetch('/api/admin/spins');
+    if (!response.ok) throw new Error();
+    const {rows} = await response.json();
+    tbody.replaceChildren();
+    for (const item of rows) {
+      const row = tbody.insertRow();
+      for (const value of [format.format(new Date(item.spun_at)),item.email,item.phone,item.prize_name,item.reward_code || '—']) {
+        row.insertCell().textContent = value;
+      }
+    }
+    status.textContent = rows.length ? 'Hiển thị ' + rows.length + ' lượt mới nhất.' : 'Chưa có lượt quay.';
+  } catch {
+    status.textContent = 'Không tải được dữ liệu. Hãy làm mới để thử lại.';
+  } finally {
+    refresh.disabled = false;
+  }
+}
+refresh.addEventListener('click',load);
+load();
+</script>
