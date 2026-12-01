@@ -7,7 +7,7 @@ const { DATABASE_URL, ADMIN_PASSWORD, PORT = 3000 } = process.env;
 if (!DATABASE_URL || !ADMIN_PASSWORD || ADMIN_PASSWORD.length < 24) {
   throw new Error('Set DATABASE_URL and an ADMIN_PASSWORD of at least 24 characters.');
 }
-const db = new pg.Pool({connectionString:DATABASE_URL, connectionTimeoutMillis:5000, statement_timeout:5000});
+const db = new pg.Pool({connectionString:DATABASE_URL, connectionTimeoutMillis:5000, query_timeout:8000});
 db.on('error', error => console.error('Idle database connection failed:', error.code));
 const [wheel, admin] = await Promise.all(['index.html','admin.html'].map(file =>
   readFile(new URL('./public/' + file, import.meta.url))
@@ -25,6 +25,7 @@ async function reserve({requestId, email, phone}) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
+    await client.query("SET LOCAL statement_timeout = '5s'");
     // Serialize eligibility checks across both Gmail and phone, including overlapping pairs.
     await client.query("SELECT pg_advisory_xact_lock(hashtext('blue_moon_wheel_spins'))");
     let {rows:[existing]} = await client.query(
