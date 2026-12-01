@@ -2,12 +2,12 @@ import { createServer } from 'node:http';
 import { createHash, randomBytes, randomInt, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import pg from 'pg';
+import { databaseUrl, adminPassword } from './config.js';
 
-const { DATABASE_URL, ADMIN_PASSWORD, PORT = 3000 } = process.env;
-if (!DATABASE_URL || !ADMIN_PASSWORD || ADMIN_PASSWORD.length < 24) {
-  throw new Error('Set DATABASE_URL and an ADMIN_PASSWORD of at least 24 characters.');
-}
-const db = new pg.Pool({connectionString:DATABASE_URL, connectionTimeoutMillis:5000, query_timeout:8000});
+const { PORT = 3000 } = process.env;
+const connectionString = databaseUrl();
+const ADMIN_PASSWORD = adminPassword();
+const db = new pg.Pool({connectionString, connectionTimeoutMillis:5000, query_timeout:8000});
 db.on('error', error => console.error('Idle database connection failed:', error.code));
 const [wheel, admin] = await Promise.all(['index.html','admin.html'].map(file =>
   readFile(new URL('./public/' + file, import.meta.url))
