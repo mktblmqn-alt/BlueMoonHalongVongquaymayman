@@ -134,7 +134,7 @@ createServer(async (req, res) => {
       let input;
       try { input = JSON.parse(body); } catch { return send(400,{error:'Dữ liệu không hợp lệ.'}); }
       const {requestId, email, phone, birthDate} = input || {};
-      if (birthDate != null && birthDate !== '' && !validBirthDate(birthDate)) {
+      if (!validBirthDate(birthDate)) {
         return send(400,{error:'Ngày sinh không hợp lệ.'});
       }
       const gmail = typeof email === 'string' && email.length <= 254 && /^[a-z0-9._%+-]+@gmail\.com$/i.test(email)
@@ -144,7 +144,7 @@ createServer(async (req, res) => {
           typeof requestId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(requestId)) {
         return send(400,{error:'Gmail hoặc số điện thoại không hợp lệ.'});
       }
-      const outcome = await reserve({requestId,email:gmail+'@gmail.com',phone:number,birthDate:birthDate || null});
+      const outcome = await reserve({requestId,email:gmail+'@gmail.com',phone:number,birthDate});
       return send(outcome.conflict ? 409 : 200,outcome);
     }
     return send(404,{error:'Không tìm thấy trang.'});

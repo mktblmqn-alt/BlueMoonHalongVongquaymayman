@@ -207,11 +207,11 @@ main{margin-top:-38px}
             <input id="email" name="email" type="email" placeholder="tenban@gmail.com" required autocomplete="email" maxlength="254">
             <label for="phone">SỐ ĐIỆN THOẠI <span>*</span></label>
             <input id="phone" name="phone" type="tel" inputmode="tel" placeholder="09xxxxxxxx" required autocomplete="tel" maxlength="20">
-            <label for="birth-date">NGÀY THÁNG NĂM SINH</label>
-            <input id="birth-date" name="birthDate" type="date" autocomplete="bday" min="0001-01-01">
+            <label for="birth-date">NGÀY THÁNG NĂM SINH <span>*</span></label>
+            <input id="birth-date" name="birthDate" type="date" required autocomplete="bday" min="0001-01-01">
             <label class="consent">
               <input id="consent" type="checkbox" required>
-              <span>Tôi đồng ý lưu Gmail, số điện thoại và ngày sinh (nếu nhập) để ghi nhận lượt quay và kiểm tra điều kiện tham gia.</span>
+              <span>Tôi đồng ý lưu Gmail, số điện thoại và ngày sinh để ghi nhận lượt quay và kiểm tra điều kiện tham gia.</span>
             </label>
             <button id="register-button" class="primary-button" type="submit">XÁC NHẬN &amp; MỞ VÒNG QUAY</button>
             <p id="message" class="message" role="alert" aria-live="polite"></p>
@@ -414,7 +414,7 @@ main{margin-top:-38px}
       message.textContent = 'Vui lòng nhập số điện thoại Việt Nam 10 chữ số.';
       return;
     }
-    if (!el('consent').checked) return;
+    if (!el('birth-date').reportValidity() || !el('consent').checked) return;
     identity = {email, phone, birthDate:el('birth-date').value, requestId:crypto.randomUUID()};
     message.textContent = '';
     entry.hidden = true;
