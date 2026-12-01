@@ -25,7 +25,15 @@ const validPhone = /^0[35789][0-9]{8}$/;
 const normalizePhone = phone => typeof phone === 'string' && phone.length <= 24
   ? phone.replace(/[\s.()-]/g,'').replace(/^(?:\+84|84)/,'0') : '';
 
-async function reserve({requestId, email, phone}) {
+const vietnamDate = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Ho_Chi_Minh'});
+function validBirthDate(value) {
+  if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+      value < '0001-01-01' || value > vietnamDate.format()) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isFinite(+date) && date.toISOString().slice(0,10) === value;
+}
+
+async function reserve({requestId, email, phone, birthDate}) {
   const client = await db.connect();
   try {
     await client.query('BEGIN');
@@ -54,10 +62,10 @@ async function reserve({requestId, email, phone}) {
         const code = index === 5 ? null : 'BM-' + randomBytes(8).toString('hex').toUpperCase();
         const {rows:[row]} = await client.query(
           `WITH spin_clock AS (SELECT clock_timestamp() AS now)
-           INSERT INTO wheel_spins (request_id,email,phone,prize_index,prize_name,reward_code,spun_at,eligible_at)
-           SELECT $1,$2,$3,$4,$5,$6,now,now + interval '720 hours' FROM spin_clock
+           INSERT INTO wheel_spins (request_id,email,phone,prize_index,prize_name,reward_code,spun_at,eligible_at,birth_date)
+           SELECT $1,$2,$3,$4,$5,$6,now,now + interval '720 hours',$7 FROM spin_clock
            RETURNING spun_at, eligible_at`,
-          [requestId,email,phone,index,prizes[index][0],code]
+          [requestId,email,phone,index,prizes[index][0],code,birthDate]
         );
         outcome = {record:{index, code, at:+row.spun_at, eligibleAt:+row.eligible_at}};
       }
@@ -100,7 +108,7 @@ createServer(async (req, res) => {
         const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
         const order = used ? 'redeemed_at' : 'spun_at';
         const {rows} = await db.query(
-          `SELECT email, phone, prize_name, reward_code, spun_at, redeemed_at
+          `SELECT email, phone, prize_name, reward_code, spun_at, redeemed_at, birth_date::text AS birth_date
            FROM wheel_spins ${where} ORDER BY ${order} DESC LIMIT 100`,
           phone ? [phone] : []
         );
@@ -125,7 +133,10 @@ createServer(async (req, res) => {
       }
       let input;
       try { input = JSON.parse(body); } catch { return send(400,{error:'Dữ liệu không hợp lệ.'}); }
-      const {requestId, email, phone} = input || {};
+      const {requestId, email, phone, birthDate} = input || {};
+      if (birthDate != null && birthDate !== '' && !validBirthDate(birthDate)) {
+        return send(400,{error:'Ngày sinh không hợp lệ.'});
+      }
       const gmail = typeof email === 'string' && email.length <= 254 && /^[a-z0-9._%+-]+@gmail\.com$/i.test(email)
         ? email.toLowerCase().split('@')[0].split('+')[0].replaceAll('.','') : '';
       const number = normalizePhone(phone);
@@ -133,7 +144,7 @@ createServer(async (req, res) => {
           typeof requestId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(requestId)) {
         return send(400,{error:'Gmail hoặc số điện thoại không hợp lệ.'});
       }
-      const outcome = await reserve({requestId,email:gmail+'@gmail.com',phone:number});
+      const outcome = await reserve({requestId,email:gmail+'@gmail.com',phone:number,birthDate:birthDate || null});
       return send(outcome.conflict ? 409 : 200,outcome);
     }
     return send(404,{error:'Không tìm thấy trang.'});

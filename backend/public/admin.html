@@ -42,7 +42,7 @@ td,th{padding:.75rem;border-bottom:1px solid #e5eefa;white-space:nowrap}th{backg
     <button id="clear-search" type="button" hidden>Xóa tìm kiếm</button>
   </form>
   <p id="summary" role="status"></p>
-  <div class="scroll"><table aria-label="100 bản ghi mới nhất"><thead><tr><th>Giờ quay (VN)</th><th>Gmail</th><th>Số điện thoại</th><th>Kết quả</th><th>Mã nhận quà</th><th>Sử dụng mã</th></tr></thead><tbody></tbody></table></div>
+  <div class="scroll"><table aria-label="100 bản ghi mới nhất"><thead><tr><th>Giờ quay (VN)</th><th>Gmail</th><th>Số điện thoại</th><th>Ngày sinh</th><th>Kết quả</th><th>Mã nhận quà</th><th>Sử dụng mã</th></tr></thead><tbody></tbody></table></div>
 </section>
 <script>
 const el = id => document.getElementById(id);
@@ -100,7 +100,7 @@ async function load() {
   tbody.replaceChildren();
   for (const item of data.rows) {
     const row = tbody.insertRow();
-    for (const value of [format.format(new Date(item.spun_at)),item.email,item.phone,item.prize_name,item.reward_code || '—']) {
+    for (const value of [format.format(new Date(item.spun_at)),item.email,item.phone,item.birth_date ? item.birth_date.split('-').reverse().join('/') : '—',item.prize_name,item.reward_code || '—']) {
       row.insertCell().textContent = value;
     }
     const cell = row.insertCell();

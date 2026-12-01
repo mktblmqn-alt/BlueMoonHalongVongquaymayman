@@ -14,3 +14,5 @@ CREATE INDEX IF NOT EXISTS wheel_spins_phone_idx ON wheel_spins (phone, eligible
 CREATE INDEX IF NOT EXISTS wheel_spins_time_idx ON wheel_spins (spun_at DESC);
 ALTER TABLE wheel_spins ADD COLUMN IF NOT EXISTS redeemed_at timestamptz;
 CREATE INDEX IF NOT EXISTS wheel_spins_redeemed_idx ON wheel_spins (redeemed_at DESC) WHERE redeemed_at IS NOT NULL;
+
+ALTER TABLE wheel_spins ADD COLUMN IF NOT EXISTS birth_date date;

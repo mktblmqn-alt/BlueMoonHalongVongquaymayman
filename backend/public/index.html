@@ -207,9 +207,11 @@ main{margin-top:-38px}
             <input id="email" name="email" type="email" placeholder="tenban@gmail.com" required autocomplete="email" maxlength="254">
             <label for="phone">SỐ ĐIỆN THOẠI <span>*</span></label>
             <input id="phone" name="phone" type="tel" inputmode="tel" placeholder="09xxxxxxxx" required autocomplete="tel" maxlength="20">
+            <label for="birth-date">NGÀY THÁNG NĂM SINH</label>
+            <input id="birth-date" name="birthDate" type="date" autocomplete="bday" min="0001-01-01">
             <label class="consent">
               <input id="consent" type="checkbox" required>
-              <span>Tôi đồng ý lưu Gmail và số điện thoại để ghi nhận lượt quay và kiểm tra điều kiện tham gia.</span>
+              <span>Tôi đồng ý lưu Gmail, số điện thoại và ngày sinh (nếu nhập) để ghi nhận lượt quay và kiểm tra điều kiện tham gia.</span>
             </label>
             <button id="register-button" class="primary-button" type="submit">XÁC NHẬN &amp; MỞ VÒNG QUAY</button>
             <p id="message" class="message" role="alert" aria-live="polite"></p>
@@ -294,6 +296,7 @@ main{margin-top:-38px}
   const dateFormat = new Intl.DateTimeFormat('vi-VN', {
     dateStyle:'short', timeStyle:'short', timeZone:'Asia/Ho_Chi_Minh'
   });
+  el('birth-date').max = new Intl.DateTimeFormat('sv-SE', {timeZone:'Asia/Ho_Chi_Minh'}).format();
   let identity = null;
   let working = false;
 
@@ -412,7 +415,7 @@ main{margin-top:-38px}
       return;
     }
     if (!el('consent').checked) return;
-    identity = {email, phone, requestId:crypto.randomUUID()};
+    identity = {email, phone, birthDate:el('birth-date').value, requestId:crypto.randomUUID()};
     message.textContent = '';
     entry.hidden = true;
     experience.classList.add('ready');
@@ -433,11 +436,23 @@ main{margin-top:-38px}
         method:'POST', headers:{'Content-Type':'application/json'},
         body:JSON.stringify(identity), signal:AbortSignal.timeout(20000)
       });
+      if (response.status === 400) {
+        const {error} = await response.json();
+        throw new Error(error);
+      }
       if (!response.ok) throw new Error();
       play = await response.json();
-    } catch {
-      hint.textContent = 'Chưa xác nhận được lượt quay. Bấm QUAY để thử lại.';
-      button.disabled = false;
+    } catch (error) {
+      const invalid = error.message === 'Ngày sinh không hợp lệ.';
+      hint.textContent = invalid ? error.message : 'Chưa xác nhận được lượt quay. Bấm QUAY để thử lại.';
+      if (invalid) {
+        identity = null;
+        experience.classList.remove('ready');
+        entry.hidden = false;
+        message.textContent = error.message;
+        el('birth-date').focus();
+      }
+      button.disabled = invalid;
       working = false;
       return;
     }
