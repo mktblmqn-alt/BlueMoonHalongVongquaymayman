@@ -21,6 +21,10 @@ const total = prizes.reduce((sum, [, weight]) => sum + weight, 0);
 const digest = value => createHash('sha256').update(value).digest();
 const adminAuth = digest('Bearer ' + Buffer.from(ADMIN_PASSWORD).toString('base64'));
 
+const validPhone = /^0[35789][0-9]{8}$/;
+const normalizePhone = phone => typeof phone === 'string' && phone.length <= 24
+  ? phone.replace(/[\s.()-]/g,'').replace(/^(?:\+84|84)/,'0') : '';
+
 async function reserve({requestId, email, phone}) {
   const client = await db.connect();
   try {
@@ -85,11 +89,20 @@ createServer(async (req, res) => {
         return send(401,{error:'Mật khẩu quản trị không đúng.'});
       }
       if (req.method === 'GET' && url.pathname === '/api/admin/spins') {
-        const order = url.searchParams.get('view') === 'used'
-          ? 'WHERE redeemed_at IS NOT NULL ORDER BY redeemed_at DESC'
-          : 'ORDER BY spun_at DESC';
+        const phone = normalizePhone(req.headers['x-phone-search']);
+        if (req.headers['x-phone-search'] !== undefined && !validPhone.test(phone)) {
+          return send(400,{error:'Nhập đủ 10 chữ số hoặc dùng đầu +84.'});
+        }
+        const used = url.searchParams.get('view') === 'used';
+        const filters = [];
+        if (used) filters.push('redeemed_at IS NOT NULL');
+        if (phone) filters.push('phone = $1');
+        const where = filters.length ? 'WHERE ' + filters.join(' AND ') : '';
+        const order = used ? 'redeemed_at' : 'spun_at';
         const {rows} = await db.query(
-          'SELECT email, phone, prize_name, reward_code, spun_at, redeemed_at FROM wheel_spins ' + order + ' LIMIT 100'
+          `SELECT email, phone, prize_name, reward_code, spun_at, redeemed_at
+           FROM wheel_spins ${where} ORDER BY ${order} DESC LIMIT 100`,
+          phone ? [phone] : []
         );
         return send(200,{rows});
       }
@@ -115,9 +128,8 @@ createServer(async (req, res) => {
       const {requestId, email, phone} = input || {};
       const gmail = typeof email === 'string' && email.length <= 254 && /^[a-z0-9._%+-]+@gmail\.com$/i.test(email)
         ? email.toLowerCase().split('@')[0].split('+')[0].replaceAll('.','') : '';
-      const number = typeof phone === 'string' && phone.length <= 24
-        ? phone.replace(/[\s.()-]/g,'').replace(/^(?:\+84|84)/,'0') : '';
-      if (!gmail || !/^0[35789][0-9]{8}$/.test(number) ||
+      const number = normalizePhone(phone);
+      if (!gmail || !validPhone.test(number) ||
           typeof requestId !== 'string' || !/^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/i.test(requestId)) {
         return send(400,{error:'Gmail hoặc số điện thoại không hợp lệ.'});
       }

@@ -13,7 +13,9 @@ button{border:0;background:#11477f;color:white;cursor:pointer}
 button[aria-pressed="false"]{background:#e9f1fa;color:#122542}
 button:disabled{opacity:.65;cursor:wait}
 input{border:1px solid #aebfd2}
-form{display:grid;gap:.75rem;max-width:25rem;margin-top:1.5rem}
+#login:not([hidden]){display:grid;gap:.75rem;max-width:25rem;margin-top:1.5rem}
+.phone-search{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap;margin-top:1rem}
+.phone-search input{min-width:0;max-width:100%;box-sizing:border-box}
 .scroll{overflow:auto;background:white;border:1px solid #d8e4f2;border-radius:.65rem}
 table{border-collapse:collapse;width:100%;text-align:left}
 td,th{padding:.75rem;border-bottom:1px solid #e5eefa;white-space:nowrap}th{background:#e9f1fa}
@@ -33,6 +35,12 @@ td,th{padding:.75rem;border-bottom:1px solid #e5eefa;white-space:nowrap}th{backg
     <button id="used" type="button" aria-pressed="false">Khách hàng đã sử dụng</button>
     <button id="refresh" type="button">Làm mới</button>
   </nav>
+  <form id="phone-search" class="phone-search">
+    <label for="customer-phone">Số điện thoại khách</label>
+    <input id="customer-phone" type="tel" inputmode="tel" maxlength="24" placeholder="0912345678" required>
+    <button type="submit">Tìm kiếm</button>
+    <button id="clear-search" type="button" hidden>Xóa tìm kiếm</button>
+  </form>
   <p id="summary" role="status"></p>
   <div class="scroll"><table aria-label="100 bản ghi mới nhất"><thead><tr><th>Giờ quay (VN)</th><th>Gmail</th><th>Số điện thoại</th><th>Kết quả</th><th>Mã nhận quà</th><th>Sử dụng mã</th></tr></thead><tbody></tbody></table></div>
 </section>
@@ -48,11 +56,16 @@ const tbody = document.querySelector('tbody');
 const format = new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'medium',timeZone:'Asia/Ho_Chi_Minh'});
 let authorization = '';
 let view = 'all';
+let phoneSearch = '';
+const phoneInput = el('customer-phone');
+const clearSearch = el('clear-search');
 let busy = false;
 
 function signOut(message = '') {
   authorization = '';
   view = 'all';
+  phoneSearch = phoneInput.value = '';
+  clearSearch.hidden = true;
   tbody.replaceChildren();
   dashboard.hidden = logout.hidden = true;
   login.hidden = false;
@@ -60,26 +73,30 @@ function signOut(message = '') {
   password.focus();
 }
 
-async function request(path, method = 'GET') {
+async function request(path, method = 'GET', phone = '') {
+  const headers = {Authorization:authorization};
+  if (phone) headers['X-Phone-Search'] = phone;
   const response = await fetch('/api/admin/spins' + path,{
-    method, headers:{Authorization:authorization}, signal:AbortSignal.timeout(20000)
+    method, headers, signal:AbortSignal.timeout(20000)
   });
   if (response.status === 401) {
     signOut('Mật khẩu quản trị không đúng. Kiểm tra ADMIN_PASSWORD trong Render rồi thử lại.');
     return null;
   }
+  if (response.status === 400) throw new Error('Nhập số điện thoại Việt Nam đủ 10 chữ số hoặc dùng đầu +84.');
   if (!response.ok) throw new Error();
   return response.json();
 }
 
 async function load() {
-  const data = await request('?view=' + view);
+  const data = await request('?view=' + view, 'GET', phoneSearch);
   if (!data) return;
   login.hidden = true;
   dashboard.hidden = logout.hidden = false;
   status.textContent = '';
   el('all').setAttribute('aria-pressed',view === 'all');
   el('used').setAttribute('aria-pressed',view === 'used');
+  clearSearch.hidden = !phoneSearch;
   tbody.replaceChildren();
   for (const item of data.rows) {
     const row = tbody.insertRow();
@@ -106,6 +123,7 @@ async function load() {
   }
   summary.textContent = data.rows.length
     ? 'Hiển thị ' + data.rows.length + ' bản ghi mới nhất.'
+    : phoneSearch ? 'Không tìm thấy lượt quay cho số này trong mục đang chọn.'
     : view === 'used' ? 'Chưa có mã nào đã sử dụng.' : 'Chưa có lượt quay.';
 }
 
@@ -117,9 +135,9 @@ async function run(action) {
   message.textContent = 'Đang xử lý…';
   try {
     await action();
-  } catch {
+  } catch (error) {
     if (dashboard.hidden) authorization = '';
-    message.textContent = 'Chưa kết nối được hệ thống. Vui lòng thử lại.';
+    message.textContent = error.message || 'Chưa kết nối được hệ thống. Vui lòng thử lại.';
   } finally {
     busy = false;
     for (const button of document.querySelectorAll('button')) button.disabled = false;
@@ -139,6 +157,22 @@ for (const key of ['all','used']) {
     await load();
   }));
 }
+el('phone-search').addEventListener('submit', event => {
+  event.preventDefault();
+  const phone = phoneInput.value.trim().replace(/[\s.()-]/g,'').replace(/^(?:\+84|84)/,'0');
+  if (!/^0[35789][0-9]{8}$/.test(phone)) {
+    summary.textContent = 'Nhập số điện thoại Việt Nam đủ 10 chữ số hoặc dùng đầu +84.';
+    return;
+  }
+  run(async () => {
+    phoneSearch = phone;
+    await load();
+  });
+});
+clearSearch.addEventListener('click', () => run(async () => {
+  phoneSearch = phoneInput.value = '';
+  await load();
+}));
 el('refresh').addEventListener('click', () => run(load));
 logout.addEventListener('click', () => signOut());
 </script>
