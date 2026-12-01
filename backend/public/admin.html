@@ -1,44 +1,146 @@
 <!doctype html>
-<html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<html lang="vi">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Quản trị vòng quay · Blue Moon</title>
 <style>
-body{margin:2rem auto;padding:0 1rem;max-width:72rem;color:#122542;font:1rem system-ui;background:#f5f8fc}
-header{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+body{margin:2rem auto;padding:0 1rem;max-width:76rem;color:#122542;font:1rem system-ui;background:#f5f8fc}
+header,nav{display:flex;align-items:center;gap:.6rem;flex-wrap:wrap}
+header{justify-content:space-between}
 h1{font-size:clamp(1.45rem,4vw,2rem);margin:0}
-button{font:inherit;padding:.6rem 1rem;border:0;border-radius:.5rem;background:#11477f;color:white;cursor:pointer}
+button,input{font:inherit;padding:.65rem .9rem;border-radius:.5rem}
+button{border:0;background:#11477f;color:white;cursor:pointer}
+button[aria-pressed="false"]{background:#e9f1fa;color:#122542}
+button:disabled{opacity:.65;cursor:wait}
+input{border:1px solid #aebfd2}
+form{display:grid;gap:.75rem;max-width:25rem;margin-top:1.5rem}
 .scroll{overflow:auto;background:white;border:1px solid #d8e4f2;border-radius:.65rem}
 table{border-collapse:collapse;width:100%;text-align:left}
 td,th{padding:.75rem;border-bottom:1px solid #e5eefa;white-space:nowrap}th{background:#e9f1fa}
 </style>
-<header><h1>Lượt quay Blue Moon</h1><button id="refresh">Làm mới</button></header>
-<p id="status" role="status">Đang tải…</p>
-<div class="scroll"><table aria-label="100 lượt quay mới nhất"><thead><tr><th>Giờ Việt Nam</th><th>Gmail</th><th>Số điện thoại</th><th>Kết quả</th><th>Mã nhận quà</th></tr></thead><tbody></tbody></table></div>
+</head>
+<body>
+<header><h1>Quản trị vòng quay Blue Moon</h1><button id="logout" type="button" hidden>Đăng xuất</button></header>
+<form id="login">
+  <label for="password">Mật khẩu quản trị</label>
+  <input id="password" type="password" autocomplete="current-password" required>
+  <button type="submit">Đăng nhập</button>
+</form>
+<p id="status" role="status"></p>
+<section id="dashboard" hidden>
+  <nav aria-label="Danh sách lượt quay">
+    <button id="all" type="button" aria-pressed="true">Lượt quay</button>
+    <button id="used" type="button" aria-pressed="false">Khách hàng đã sử dụng</button>
+    <button id="refresh" type="button">Làm mới</button>
+  </nav>
+  <p id="summary" role="status"></p>
+  <div class="scroll"><table aria-label="100 bản ghi mới nhất"><thead><tr><th>Giờ quay (VN)</th><th>Gmail</th><th>Số điện thoại</th><th>Kết quả</th><th>Mã nhận quà</th><th>Sử dụng mã</th></tr></thead><tbody></tbody></table></div>
+</section>
 <script>
-const status = document.querySelector('#status');
-const refresh = document.querySelector('#refresh');
+const el = id => document.getElementById(id);
+const login = el('login');
+const password = el('password');
+const status = el('status');
+const summary = el('summary');
+const dashboard = el('dashboard');
+const logout = el('logout');
 const tbody = document.querySelector('tbody');
 const format = new Intl.DateTimeFormat('vi-VN',{dateStyle:'short',timeStyle:'medium',timeZone:'Asia/Ho_Chi_Minh'});
+let authorization = '';
+let view = 'all';
+let busy = false;
+
+function signOut(message = '') {
+  authorization = '';
+  view = 'all';
+  tbody.replaceChildren();
+  dashboard.hidden = logout.hidden = true;
+  login.hidden = false;
+  status.textContent = message;
+  password.focus();
+}
+
+async function request(path, method = 'GET') {
+  const response = await fetch('/api/admin/spins' + path,{
+    method, headers:{Authorization:authorization}, signal:AbortSignal.timeout(20000)
+  });
+  if (response.status === 401) {
+    signOut('Mật khẩu quản trị không đúng. Kiểm tra ADMIN_PASSWORD trong Render rồi thử lại.');
+    return null;
+  }
+  if (!response.ok) throw new Error();
+  return response.json();
+}
+
 async function load() {
-  refresh.disabled = true;
-  status.textContent = 'Đang tải…';
-  try {
-    const response = await fetch('/api/admin/spins');
-    if (!response.ok) throw new Error();
-    const {rows} = await response.json();
-    tbody.replaceChildren();
-    for (const item of rows) {
-      const row = tbody.insertRow();
-      for (const value of [format.format(new Date(item.spun_at)),item.email,item.phone,item.prize_name,item.reward_code || '—']) {
-        row.insertCell().textContent = value;
-      }
+  const data = await request('?view=' + view);
+  if (!data) return;
+  login.hidden = true;
+  dashboard.hidden = logout.hidden = false;
+  status.textContent = '';
+  el('all').setAttribute('aria-pressed',view === 'all');
+  el('used').setAttribute('aria-pressed',view === 'used');
+  tbody.replaceChildren();
+  for (const item of data.rows) {
+    const row = tbody.insertRow();
+    for (const value of [format.format(new Date(item.spun_at)),item.email,item.phone,item.prize_name,item.reward_code || '—']) {
+      row.insertCell().textContent = value;
     }
-    status.textContent = rows.length ? 'Hiển thị ' + rows.length + ' lượt mới nhất.' : 'Chưa có lượt quay.';
+    const cell = row.insertCell();
+    if (item.redeemed_at) {
+      cell.textContent = 'Đã dùng · ' + format.format(new Date(item.redeemed_at));
+    } else if (item.reward_code) {
+      const action = document.createElement('button');
+      action.type = 'button';
+      action.textContent = 'Đánh dấu đã sử dụng';
+      action.addEventListener('click', () => {
+        if (busy || !confirm('Xác nhận khách đã nhận quà với mã ' + item.reward_code + '?')) return;
+        run(async () => {
+          if (await request('/' + encodeURIComponent(item.reward_code) + '/redeem','POST')) await load();
+        });
+      });
+      cell.append(action);
+    } else {
+      cell.textContent = '—';
+    }
+  }
+  summary.textContent = data.rows.length
+    ? 'Hiển thị ' + data.rows.length + ' bản ghi mới nhất.'
+    : view === 'used' ? 'Chưa có mã nào đã sử dụng.' : 'Chưa có lượt quay.';
+}
+
+async function run(action) {
+  if (busy) return;
+  busy = true;
+  for (const button of document.querySelectorAll('button')) button.disabled = true;
+  const message = dashboard.hidden ? status : summary;
+  message.textContent = 'Đang xử lý…';
+  try {
+    await action();
   } catch {
-    status.textContent = 'Không tải được dữ liệu. Hãy làm mới để thử lại.';
+    if (dashboard.hidden) authorization = '';
+    message.textContent = 'Chưa kết nối được hệ thống. Vui lòng thử lại.';
   } finally {
-    refresh.disabled = false;
+    busy = false;
+    for (const button of document.querySelectorAll('button')) button.disabled = false;
   }
 }
-refresh.addEventListener('click',load);
-load();
+
+login.addEventListener('submit', event => {
+  event.preventDefault();
+  if (busy) return;
+  authorization = 'Bearer ' + btoa(String.fromCharCode(...new TextEncoder().encode(password.value)));
+  password.value = '';
+  run(load);
+});
+for (const key of ['all','used']) {
+  el(key).addEventListener('click', () => run(async () => {
+    view = key;
+    await load();
+  }));
+}
+el('refresh').addEventListener('click', () => run(load));
+logout.addEventListener('click', () => signOut());
 </script>
+</body>
+</html>

@@ -19,7 +19,7 @@ const prizes = [
 ];
 const total = prizes.reduce((sum, [, weight]) => sum + weight, 0);
 const digest = value => createHash('sha256').update(value).digest();
-const adminAuth = digest('Basic ' + Buffer.from('admin:' + ADMIN_PASSWORD).toString('base64'));
+const adminAuth = digest('Bearer ' + Buffer.from(ADMIN_PASSWORD).toString('base64'));
 
 async function reserve({requestId, email, phone}) {
   const client = await db.connect();
@@ -77,16 +77,30 @@ createServer(async (req, res) => {
   };
   try {
     if (req.method === 'GET' && url.pathname === '/') return send(200,wheel,'text/html; charset=utf-8');
-    if (req.method === 'GET' && ['/admin','/api/admin/spins'].includes(url.pathname)) {
+    if (req.method === 'GET' && ['/admin','/admin/'].includes(url.pathname)) {
+      return send(200,admin,'text/html; charset=utf-8');
+    }
+    if (url.pathname.startsWith('/api/admin/')) {
       if (!timingSafeEqual(adminAuth,digest(req.headers.authorization || ''))) {
-        res.setHeader('WWW-Authenticate','Basic realm="Blue Moon Admin", charset="UTF-8"');
-        return send(401,{error:'Cần đăng nhập.'});
+        return send(401,{error:'Mật khẩu quản trị không đúng.'});
       }
-      if (url.pathname === '/admin') return send(200,admin,'text/html; charset=utf-8');
-      const {rows} = await db.query(
-        'SELECT email, phone, prize_name, reward_code, spun_at FROM wheel_spins ORDER BY spun_at DESC LIMIT 100'
-      );
-      return send(200,{rows});
+      if (req.method === 'GET' && url.pathname === '/api/admin/spins') {
+        const order = url.searchParams.get('view') === 'used'
+          ? 'WHERE redeemed_at IS NOT NULL ORDER BY redeemed_at DESC'
+          : 'ORDER BY spun_at DESC';
+        const {rows} = await db.query(
+          'SELECT email, phone, prize_name, reward_code, spun_at, redeemed_at FROM wheel_spins ' + order + ' LIMIT 100'
+        );
+        return send(200,{rows});
+      }
+      const redemption = /^\/api\/admin\/spins\/(BM-[0-9A-F]{16})\/redeem$/.exec(url.pathname);
+      if (req.method === 'POST' && redemption) {
+        const {rows:[row]} = await db.query(
+          'UPDATE wheel_spins SET redeemed_at = COALESCE(redeemed_at, clock_timestamp()) WHERE reward_code = $1 RETURNING redeemed_at',
+          [redemption[1]]
+        );
+        return row ? send(200,row) : send(404,{error:'Không tìm thấy mã nhận quà.'});
+      }
     }
     if (req.method === 'POST' && url.pathname === '/api/spin') {
       if (req.headers['sec-fetch-site'] === 'cross-site' ||

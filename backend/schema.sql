@@ -12,3 +12,5 @@ CREATE TABLE IF NOT EXISTS wheel_spins (
 CREATE INDEX IF NOT EXISTS wheel_spins_email_idx ON wheel_spins (email, eligible_at DESC);
 CREATE INDEX IF NOT EXISTS wheel_spins_phone_idx ON wheel_spins (phone, eligible_at DESC);
 CREATE INDEX IF NOT EXISTS wheel_spins_time_idx ON wheel_spins (spun_at DESC);
+ALTER TABLE wheel_spins ADD COLUMN IF NOT EXISTS redeemed_at timestamptz;
+CREATE INDEX IF NOT EXISTS wheel_spins_redeemed_idx ON wheel_spins (redeemed_at DESC) WHERE redeemed_at IS NOT NULL;
